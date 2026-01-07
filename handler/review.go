@@ -37,6 +37,11 @@ func AddReviewToPizza(ctx *gin.Context) {
 		return
 	}
 
+	if err := service.ValidateRatingReview(newReview); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"erro": err.Error()})
+		return
+	}
+
 	for i, p := range data.Pizzas {
 		if p.ID == pizzaId {
 			data.Pizzas[i].Review = append(data.Pizzas[i].Review, newReview)
