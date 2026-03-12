@@ -2,18 +2,63 @@ package handler
 
 import (
 	"net/http"
+	"os"
 	"pizzaria/internal/data"
 	"pizzaria/internal/models"
+	"pizzaria/internal/repository"
 	"pizzaria/internal/service"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
+type LoginRequest struct {
+	UserID string `json:"id" binding:"required"`
+}
+
+func GenerateJWT(ctx *gin.Context) {
+
+	var req LoginRequest
+
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"erro": err.Error()})
+		return
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"user_id": req.UserID,
+		"exp":     time.Now().Add(time.Hour * 24).Unix(), // Expira em 24h
+	})
+
+	var jwtKey = []byte(os.Getenv("TOKEN_JWT"))
+	tokenString, err := token.SignedString(jwtKey)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"erro": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"type":       "Bearer",
+		"token":      tokenString,
+		"expired_in": time.Now().Add(time.Hour * 24).Unix(),
+	})
+}
+
 func GetPizzas(ctx *gin.Context) {
+
+	pizzas, err := repository.GetAllPizzas()
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"erro": err.Error()})
+		return
+	}
+
 	ctx.JSON(http.StatusOK, gin.H{
 		"sucess": true,
-		"data":   data.Pizzas,
+		"data":   pizzas,
 	})
 }
 
@@ -26,23 +71,32 @@ func PostPizzas(ctx *gin.Context) {
 		return
 	}
 
+	newPizza.UUID = uuid.New().String()
+
 	if err := service.ValidadePizzaPrice(&newPizza); err != nil {
 		ctx.JSON(http.StatusNotFound, gin.H{"erro": err.Error()})
 		return
 	}
 
-	newPizza.ID = len(data.Pizzas) + 1
+	Err := repository.CreatePizza(&newPizza)
 
-	data.Pizzas = append(data.Pizzas, newPizza)
+	if Err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"erro": Err.Error()})
+		return
+	}
 
-	data.SavePizzas()
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    newPizza,
+	})
+	return
 }
 
 func GetPizzasById(ctx *gin.Context) {
 
 	idParam := ctx.Param("id")
 
-	id, err := strconv.Atoi(idParam)
+	_, err := strconv.Atoi(idParam)
 
 	if err != nil {
 		ctx.JSON(400, gin.H{
@@ -52,7 +106,7 @@ func GetPizzasById(ctx *gin.Context) {
 	}
 
 	for _, p := range data.Pizzas {
-		if p.ID == id {
+		if p.UUID == idParam {
 			ctx.JSON(200, gin.H{
 				"success": true,
 				"data":    p,
@@ -71,7 +125,7 @@ func DeletePizzaById(ctx *gin.Context) {
 
 	idParam := ctx.Param("id")
 
-	id, err := strconv.Atoi(idParam)
+	_, err := strconv.Atoi(idParam)
 
 	if err != nil {
 		ctx.JSON(404, gin.H{
@@ -83,7 +137,7 @@ func DeletePizzaById(ctx *gin.Context) {
 	}
 
 	for i, p := range data.Pizzas {
-		if p.ID == id {
+		if p.UUID == idParam {
 			data.Pizzas = append(data.Pizzas[:i], data.Pizzas[i+1:]...)
 			data.SavePizzas()
 
@@ -99,7 +153,7 @@ func DeletePizzaById(ctx *gin.Context) {
 func UpdatePizzaById(ctx *gin.Context) {
 	idParam := ctx.Param("id")
 
-	id, err := strconv.Atoi(idParam)
+	_, err := strconv.Atoi(idParam)
 
 	if err != nil {
 		ctx.JSON(404, gin.H{
@@ -123,9 +177,9 @@ func UpdatePizzaById(ctx *gin.Context) {
 	}
 
 	for i, p := range data.Pizzas {
-		if p.ID == id {
+		if p.UUID == idParam {
 			data.Pizzas[i] = updatedPizza
-			data.Pizzas[i].ID = id
+			data.Pizzas[i].UUID = p.UUID
 			data.SavePizzas()
 
 			ctx.JSON(200, gin.H{

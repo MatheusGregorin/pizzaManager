@@ -42,21 +42,9 @@ func AddReviewToPizza(ctx *gin.Context) {
 		return
 	}
 
-	for i, p := range data.Pizzas {
-		if p.ID == pizzaId {
-			data.Pizzas[i].Review = append(data.Pizzas[i].Review, newReview)
-
-			data.SavePizzas()
-
-			ctx.JSON(http.StatusOK, gin.H{
-				"success": true,
-				"data":    data.Pizzas[i],
-			})
-			return
-		}
-	}
-
-	ctx.JSON(http.StatusNotFound, gin.H{
-		"erro": "Pizza não encontrada",
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    data.Pizzas,
 	})
+	return
 }
